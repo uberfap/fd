@@ -29,17 +29,18 @@ def timed(command, cwd, env):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fd", required=True, type=Path)
-    parser.add_argument("--rg", required=True, type=Path)
+    parser.add_argument("--rg", type=Path, help="Optional ripgrep reference executable")
     parser.add_argument("--single-thread-only", action="store_true")
     parser.add_argument("--probe", type=Path, help="Optional isolated walker executable")
     parser.add_argument("--output", default=Path("traversal-report.json"), type=Path)
     args = parser.parse_args()
-    fd, rg = (str(p.resolve(strict=True)) for p in (args.fd, args.rg))
+    fd = str(args.fd.resolve(strict=True))
+    rg = str(args.rg.resolve(strict=True)) if args.rg else None
     probe = str(args.probe.resolve(strict=True)) if args.probe else None
     base_env = {k: v for k, v in os.environ.items() if k != "FD_RESEARCH_SERIAL"}
     report = {"platform": platform.platform(), "cpus": os.cpu_count(),
               "versions": {p: subprocess.check_output([p, "--version"], text=True).strip()
-                           for p in (fd, rg)}, "cases": []}
+                           for p in (fd, rg) if p is not None}, "cases": []}
     rng = random.Random(2072)
     with tempfile.TemporaryDirectory(prefix="fd-benchmark-") as root:
         for layout, dirs, files, thread_counts in [
@@ -77,9 +78,10 @@ def main():
                 commands = {
                     "fd": [fd, "--hidden", "--no-ignore", "--type", "f",
                            "--color", "never", "--print0"],
-                    "rg": [rg, "--files", "--hidden", "--no-ignore",
-                           "--color", "never", "--null"],
                 }
+                if rg:
+                    commands["rg"] = [rg, "--files", "--hidden", "--no-ignore",
+                                      "--color", "never", "--null"]
                 if threads is not None:
                     for command in commands.values():
                         command += ["--threads", str(threads)]
