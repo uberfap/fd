@@ -12,7 +12,7 @@ use anyhow::{Result, anyhow};
 use crossbeam_channel::{Receiver, RecvTimeoutError, SendError, Sender, bounded};
 use etcetera::BaseStrategy;
 use ignore::overrides::{Override, OverrideBuilder};
-use ignore::{WalkBuilder, WalkParallel, WalkState};
+use ignore::{WalkBuilder, WalkState};
 
 use crate::config::Config;
 use crate::dir_entry::DirEntry;
@@ -342,7 +342,7 @@ impl WorkerState {
             .map_err(|_| anyhow!("Mismatch in exclude patterns"))
     }
 
-    fn build_walker(&self, paths: &[PathBuf]) -> Result<WalkParallel> {
+    fn build_walker(&self, paths: &[PathBuf]) -> Result<WalkBuilder> {
         let first_path = &paths[0];
         let config = &self.config;
         let overrides = self.build_overrides(paths)?;
@@ -397,8 +397,8 @@ impl WorkerState {
             builder.add(path);
         }
 
-        let walker = builder.threads(config.threads).build_parallel();
-        Ok(walker)
+        builder.threads(config.threads);
+        Ok(builder)
     }
 
     /// Run the receiver work, either on this thread or a pool of background
@@ -438,8 +438,8 @@ impl WorkerState {
     }
 
     /// Spawn the sender threads.
-    fn spawn_senders(&self, walker: WalkParallel, tx: Sender<Batch>) {
-        walker.run(|| {
+    fn spawn_senders(&self, builder: WalkBuilder, tx: Sender<Batch>) {
+        let make_sender = || -> Box<dyn FnMut(Result<ignore::DirEntry, ignore::Error>) -> WalkState + Send + '_> {
             let patterns = &self.patterns;
             let config = &self.config;
             let quit_flag = self.quit_flag.as_ref();
@@ -595,7 +595,27 @@ impl WorkerState {
 
                 WalkState::Continue
             })
-        });
+        };
+
+        // Research-only opt-in. The serial iterator cannot honor a dynamic
+        // WalkState::Skip, so leave pruning and ignore-contain on the old path.
+        if self.config.threads == 1
+            && !self.config.prune
+            && self.config.ignore_contain.is_empty()
+            && self.config.command.is_none()
+            && std::env::var_os("FD_RESEARCH_SERIAL").is_some()
+        {
+            let mut visit = make_sender();
+            for entry in builder.build() {
+                match visit(entry) {
+                    WalkState::Continue => (),
+                    WalkState::Quit => break,
+                    WalkState::Skip => unreachable!("serial research path does not prune"),
+                }
+            }
+        } else {
+            builder.build_parallel().run(make_sender);
+        }
     }
 
     /// Perform the recursive scan.
