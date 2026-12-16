@@ -37,7 +37,7 @@ def main():
                            for p in (fd, rg)}, "cases": []}
     rng = random.Random(2072)
     with tempfile.TemporaryDirectory(prefix="fd-benchmark-") as root:
-        for layout, dirs, files in [("wide", 200, 100), ("sparse", 2000, 3)]:
+        for layout, dirs, files in [("wide", 200, 500), ("sparse", 5000, 3)]:
             cwd = Path(root) / layout
             cwd.mkdir()
             expected = set()
@@ -62,6 +62,14 @@ def main():
                     for command in commands.values():
                         command += ["--threads", str(threads)]
                 commands["fd"].append(".")
+                # A no-type regex that matches only the generated leaf filenames
+                # separates the cost of type filtering from regex matching.
+                commands["fd_regex"] = [
+                    value for i, value in enumerate(commands["fd"])
+                    if value != "--type" and not (i > 0 and commands["fd"][i - 1] == "--type")
+                ]
+                commands["fd_regex"][-1] = r"^(file[0-9]+\.txt|\.hidden)$"
+                commands["fd_regex_type"] = commands["fd"][:-1] + [commands["fd_regex"][-1]]
                 for name, command in commands.items():
                     paths = output_paths(command, cwd)
                     if len(paths) != len(expected) or set(paths) != expected:
