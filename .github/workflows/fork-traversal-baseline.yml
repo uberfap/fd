@@ -71,3 +71,51 @@ jobs:
             syscalls-*.txt
             walker-probe.txt
           if-no-files-found: warn
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build candidate and probe
+        run: |
+          cargo build --locked --release --bin fd
+          cargo build --locked --release --example research_walk_probe
+      - name: Run existing fd tests with parallel default
+        run: cargo test --locked
+      - name: Compare serial and parallel CLI behavior
+        run: python research/serial_parity.py target/release/fd.exe
+      - name: Measure single-thread traversal
+        run: python research/traversal_baseline.py --fd target/release/fd.exe --probe target/release/examples/research_walk_probe.exe --single-thread-only --output traversal-windows.json
+      - name: Preserve benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: traversal-windows
+          path: traversal-windows.json
+          if-no-files-found: warn
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build candidate and probe
+        run: |
+          cargo build --locked --release --bin fd
+          cargo build --locked --release --example research_walk_probe
+      - name: Run existing fd tests with parallel default
+        run: cargo test --locked
+      - name: Compare serial and parallel CLI behavior
+        run: python3 research/serial_parity.py target/release/fd
+      - name: Measure single-thread traversal
+        run: python3 research/traversal_baseline.py --fd target/release/fd --probe target/release/examples/research_walk_probe --single-thread-only --output traversal-macos.json
+      - name: Preserve benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: traversal-macos
+          path: traversal-macos.json
+          if-no-files-found: warn
