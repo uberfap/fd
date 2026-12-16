@@ -17,6 +17,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ripgrep strace
       - name: Build fd
         run: cargo build --locked --release --bin fd
+      - name: Build isolated walker probe
+        run: cargo build --locked --release --example research_walk_probe
       - name: Measure traversal
         run: |
           git rev-parse HEAD
@@ -38,6 +40,7 @@ jobs:
               for j in range(500):
                   (d / f"file{j:04d}.txt").touch()
           PY
+          target/release/examples/research_walk_probe "$profile_root" | tee walker-probe.txt
           for n in 1 4; do
             (
               cd "$profile_root"
@@ -58,4 +61,5 @@ jobs:
           path: |
             traversal-report.json
             syscalls-*.txt
+            walker-probe.txt
           if-no-files-found: warn
