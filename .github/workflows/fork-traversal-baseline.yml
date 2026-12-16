@@ -14,7 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install ripgrep
-        run: sudo apt-get update && sudo apt-get install -y ripgrep
+        run: sudo apt-get update && sudo apt-get install -y ripgrep strace
       - name: Build fd
         run: cargo build --locked --release --bin fd
       - name: Measure traversal
@@ -22,10 +22,40 @@ jobs:
           git rev-parse HEAD
           rustc -Vv
           python3 research/traversal_baseline.py --fd target/release/fd --rg "$(command -v rg)"
+      - name: Profile syscall counts outside timed benchmark
+        shell: bash
+        run: |
+          fd_bin="$PWD/target/release/fd"
+          profile_root="$(mktemp -d)"
+          export PROFILE_ROOT="$profile_root"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["PROFILE_ROOT"])
+          for i in range(200):
+              d = root / f"dir{i:04d}"
+              d.mkdir()
+              for j in range(500):
+                  (d / f"file{j:04d}.txt").touch()
+          PY
+          for n in 1 4; do
+            (
+              cd "$profile_root"
+              strace -f -c -o "$RUNNER_TEMP/fd-$n.txt" "$fd_bin" --hidden --no-ignore --type f --color never --print0 --threads "$n" . > /dev/null
+              strace -f -c -o "$RUNNER_TEMP/rg-$n.txt" rg --files --hidden --no-ignore --color never --null --threads "$n" > /dev/null
+            )
+            for tool in fd rg; do
+              echo "=== $tool threads=$n ==="
+              cat "$RUNNER_TEMP/$tool-$n.txt"
+              cp "$RUNNER_TEMP/$tool-$n.txt" "syscalls-$tool-$n.txt"
+            done
+          done
       - name: Preserve benchmark evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: traversal-report
-          path: traversal-report.json
+          path: |
+            traversal-report.json
+            syscalls-*.txt
           if-no-files-found: warn
