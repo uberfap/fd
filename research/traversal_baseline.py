@@ -15,7 +15,8 @@ import time
 def output_paths(command, cwd, env):
     output = subprocess.run(command, cwd=cwd, check=True, capture_output=True,
                             timeout=30, env=env).stdout
-    return [os.fsdecode(p.removeprefix(b"./")) for p in output.split(b"\0") if p]
+    return [Path(os.fsdecode(p)).as_posix().removeprefix("./")
+            for p in output.split(b"\0") if p]
 
 
 def timed(command, cwd, env):
@@ -29,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fd", required=True, type=Path)
     parser.add_argument("--rg", required=True, type=Path)
+    parser.add_argument("--single-thread-only", action="store_true")
     parser.add_argument("--probe", type=Path, help="Optional isolated walker executable")
     parser.add_argument("--output", default=Path("traversal-report.json"), type=Path)
     args = parser.parse_args()
@@ -71,7 +73,7 @@ def main():
                         isolated[key] = float(value)
                 if not all(k in isolated for k in ("serial_median_ms", "parallel_median_ms")):
                     raise RuntimeError(f"missing isolated walker timings for {layout}")
-            for threads in thread_counts:
+            for threads in ((1,) if args.single_thread_only else thread_counts):
                 commands = {
                     "fd": [fd, "--hidden", "--no-ignore", "--type", "f",
                            "--color", "never", "--print0"],
