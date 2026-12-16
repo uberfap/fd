@@ -1,0 +1,31 @@
+name: Fork traversal baseline
+on:
+  push:
+    branches: [research/traversal-baseline]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install ripgrep
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - name: Build fd
+        run: cargo build --locked --release --bin fd
+      - name: Measure traversal
+        run: |
+          git rev-parse HEAD
+          rustc -Vv
+          python3 research/traversal_baseline.py --fd target/release/fd --rg "$(command -v rg)"
+      - name: Preserve benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: traversal-report
+          path: traversal-report.json
+          if-no-files-found: warn
