@@ -31,7 +31,7 @@ jobs:
         run: |
           git rev-parse HEAD
           rustc -Vv
-          python3 research/traversal_baseline.py --fd target/release/fd --rg "$(command -v rg)"
+          python3 research/traversal_baseline.py --fd target/release/fd --rg "$(command -v rg)" --probe target/release/examples/research_walk_probe
       - name: Profile syscall counts outside timed benchmark
         shell: bash
         run: |
