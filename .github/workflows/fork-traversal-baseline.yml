@@ -1,7 +1,7 @@
-name: Fork traversal baseline
+name: Fork serial traversal integration
 on:
   push:
-    branches: [research/traversal-baseline]
+    branches: [research/serial-walker-integration]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,8 @@ jobs:
         run: cargo build --locked --release --bin fd
       - name: Build isolated walker probe
         run: cargo build --locked --release --example research_walk_probe
+      - name: Verify serial and parallel CLI behavior
+        run: python3 research/serial_parity.py target/release/fd
       - name: Measure traversal
         run: |
           git rev-parse HEAD
