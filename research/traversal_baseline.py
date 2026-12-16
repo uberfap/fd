@@ -62,6 +62,8 @@ def main():
                     for command in commands.values():
                         command += ["--threads", str(threads)]
                 commands["fd"].append(".")
+                if threads == 1:
+                    commands["fd_serial"] = ["env", "FD_RESEARCH_SERIAL=1", *commands["fd"]]
                 # A no-type regex that matches only the generated leaf filenames
                 # separates the cost of type filtering from regex matching.
                 commands["fd_regex"] = [
